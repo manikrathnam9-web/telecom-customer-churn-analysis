@@ -1,0 +1,37 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.venv/
+env/
+build/
+dist/
+
+# VS Code
+.vscode/
+
+# IDE
+.idea/
+
+# Operating System
+.DS_Store
+Thumbs.db
+
+# Environment Variables
+.env
+
+# Jupyter Cache
+.matplotlib_cache/
+
+# Local IDE/agent folders
+.agents/
+.codex/
+tools/
+
+# SQLite Databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log

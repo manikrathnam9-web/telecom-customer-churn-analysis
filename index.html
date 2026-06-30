@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Telecom Churn Analytics Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="hero">
+      <div>
+        <span class="eyebrow">Telecom Churn Analysis</span>
+        <h1>Project Final Outputs Dashboard</h1>
+        <p>Interactive summary of churn prediction, segmentation, model performance, explainability, and business analytics.</p>
+      </div>
+      <div class="hero-actions">
+        <a href="#prediction" class="button button-primary">Project Dashboard</a>
+        <a href="#reports" class="button button-secondary">Project Deliverables</a>
+      </div>
+    </header>
+
+    <nav class="page-nav">
+      <a href="#prediction">Churn Prediction</a>
+      <a href="#segmentation">Training Segmentation</a>
+      <a href="#model">Best Model</a>
+      <a href="#metrics">Performance</a>
+      <a href="#explainability">Explainability</a>
+      <a href="#sql">SQL Reports</a>
+      <a href="#visualizations">Visualizations</a>
+      <a href="#reports">Outputs</a>
+    </nav>
+
+    <main class="content">
+      <section id="data-upload" class="section card">
+        <div class="section-header">
+          <div>
+            <h2>Run Churn Prediction & Analysis</h2>
+            <p>Predict customer churn and segmentation using bulk upload or an interactive single customer form.</p>
+          </div>
+        </div>
+
+        <div class="tabs-nav">
+          <button class="tab-btn active" data-tab="bulk-tab">Bulk Dataset Prediction</button>
+          <button class="tab-btn" data-tab="single-tab">Individual Customer Prediction</button>
+        </div>
+
+        <div class="tabs-content">
+          <!-- Bulk Tab -->
+          <div id="bulk-tab" class="tab-panel-content active">
+            <div class="form-group">
+           <label style="display: block; margin-bottom: 8px;">Upload Telecom Customer Dataset (.csv)</label>
+              <input id="file-upload" type="file" accept=".csv" />
+            </div>
+            <div class="form-group" style="margin-top: 16px;">
+             <label style="display: block; margin-bottom: 8px;">Or paste your telecom customer dataset (CSV format)</label>
+             <textarea
+    id="csv-text"
+    rows="8"
+    style="width: 100%;"
+    placeholder="Paste your telecom customer CSV data here or upload a .csv file using the button above."></textarea>
+            </div>
+            <div style="margin-top: 18px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+            <button id="analyze-button" class="button button-primary">Run Churn Analysis</button>
+              <button id="load-sample-button" class="button button-secondary">Load Sample Data</button>
+            <span id="upload-status" class="text-muted">
+    Upload a telecom customer dataset (.csv) or paste CSV data to generate live churn predictions.
+</span>
+            </div>
+          </div>
+
+          <!-- Single Tab -->
+          <div id="single-tab" class="tab-panel-content">
+            <form id="single-predict-form" class="form-grid" onsubmit="return false;">
+              <div class="form-group">
+                <label for="form-customer-id">Customer ID</label>
+                <input id="form-customer-id" type="text" value="CUST_999" style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-strong); color: white;" required />
+              </div>
+              <div class="form-group">
+                <label for="form-state">State</label>
+                <select id="form-state" style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-strong); color: white;">
+                  <option value="NY">NY - New York</option>
+                  <option value="CA">CA - California</option>
+                  <option value="TX">TX - Texas</option>
+                  <option value="FL">FL - Florida</option>
+                  <option value="KS" selected>KS - Kansas</option>
+                  <option value="IN">IN - Indiana</option>
+                  <option value="OH">OH - Ohio</option>
+                  <option value="MI">MI - Michigan</option>
+                  <option value="IL">IL - Illinois</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="form-account-length">Account Length / Tenure (Months): <span id="val-account-length">100</span></label>
+                <input id="form-account-length" type="range" min="1" max="243" value="100" style="width: 100%; margin-top: 8px;" />
+              </div>
+              <div class="form-group">
+                <label for="form-intl-plan">International Plan</label>
+                <select id="form-intl-plan" style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-strong); color: white;">
+                  <option value="No" selected>No</option>
+                  <option value="Yes">Yes</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="form-vmail-plan">Voice Mail Plan</label>
+                <select id="form-vmail-plan" style="width: 100%; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-strong); color: white;">
+                  <option value="No">No</option>
+                  <option value="Yes" selected>Yes</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="form-service-calls">Customer Service Calls: <span id="val-service-calls">1</span></label>
+                <input id="form-service-calls" type="range" min="0" max="9" value="1" style="width: 100%; margin-top: 8px;" />
+              </div>
+              <div class="form-group">
+                <label for="form-day-minutes">Total Day Minutes: <span id="val-day-minutes">180</span></label>
+                <input id="form-day-minutes" type="range" min="0" max="400" value="180" step="5" style="width: 100%; margin-top: 8px;" />
+              </div>
+              <div class="form-group">
+                <label for="form-day-calls">Total Day Calls: <span id="val-day-calls">100</span></label>
+                <input id="form-day-calls" type="range" min="0" max="180" value="100" style="width: 100%; margin-top: 8px;" />
+              </div>
+              <div class="form-actions-full" style="grid-column: 1 / -1; margin-top: 16px;">
+                <button type="submit" id="predict-single-button" class="button button-primary" style="width: 100%;">Predict Churn Status</button>
+              </div>
+            </form>
+
+            <div id="single-result-panel" style="display: none; margin-top: 24px;">
+              <hr style="border: 0; border-top: 1px solid var(--border); margin-bottom: 20px;" />
+              <h3>Individual Customer Prediction Result</h3>
+              <div class="single-result-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 20px;">
+                <div class="single-result-metric" style="background: var(--surface-strong); border: 1px solid var(--border); border-radius: 12px; padding: 16px;">
+                  <span style="display: block; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px;">Customer ID</span>
+                  <strong id="res-customer-id" style="font-size: 1.2rem; color: white;">—</strong>
+                </div>
+                <div class="single-result-metric" style="background: var(--surface-strong); border: 1px solid var(--border); border-radius: 12px; padding: 16px;">
+                  <span style="display: block; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px;">Churn Risk Probability</span>
+                  <div class="gauge-container" style="display: flex; flex-direction: column; gap: 8px;">
+                    <strong id="res-probability" style="font-size: 1.2rem; color: white;">—</strong>
+                    <div class="gauge-bar-outer" style="height: 8px; width: 100%; background: rgba(255,255,255,0.06); border-radius: 999px; overflow: hidden;">
+                      <div id="res-probability-bar" class="gauge-bar-inner" style="height: 100%; width: 0%; background: linear-gradient(90deg, #7c3aed, #22d3ee); border-radius: 999px; transition: width 0.4s ease;"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="single-result-metric" style="background: var(--surface-strong); border: 1px solid var(--border); border-radius: 12px; padding: 16px;">
+                  <span style="display: block; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px;">Prediction Status</span>
+                  <span id="res-status" class="state" style="margin-top: 4px;">—</span>
+                </div>
+                <div class="single-result-metric" style="background: var(--surface-strong); border: 1px solid var(--border); border-radius: 12px; padding: 16px;">
+                  <span style="display: block; color: var(--muted); font-size: 0.85rem; margin-bottom: 8px;">Customer Segment</span>
+                  <strong id="res-segment" style="font-size: 1.2rem; color: white;">—</strong>
+                </div>
+              </div>
+              <div class="single-drivers-card" style="background: var(--surface-strong); border: 1px solid var(--border); border-radius: 16px; padding: 20px;">
+                <strong style="display: block; color: var(--muted); margin-bottom: 12px;">Primary Risk / Loyalty Drivers</strong>
+                <ul id="res-drivers-list" style="margin: 0; padding-left: 20px; line-height: 1.8;"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="prediction" class="section card">
+        <div class="section-header">
+          <div>
+            <h2>1. Customer Churn Prediction</h2>
+          <p>
+Upload a telecom customer dataset to generate real-time churn predictions, customer segmentation, and business insights powered by machine learning.
+</p>
+          </div>
+          <span class="badge">Live Prediction</span>
+        </div>
+        <div id="dataset-summary" class="text-muted">Upload or paste a dataset above and click "Run Churn Analysis" to generate churn predictions and customer segmentation.</div>
+        <div id="dataset-results" style="display: none; margin-top: 24px;">
+          <div class="table-panel">
+            <table>
+              <thead>
+                <tr>
+                  <th>Customer ID</th>
+                  <th>Churn Probability</th>
+                  <th>Prediction</th>
+                  <th>Segment</th>
+                </tr>
+              </thead>
+              <tbody id="dataset-table"></tbody>
+            </table>
+          </div>
+          <div id="analysis-dashboard" style="margin-top: 20px;"></div>
+          <div id="explanation-block" style="margin-top: 20px;">
+            <h3>Prediction Explanation</h3>
+            <ul id="explanation-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <section id="segmentation" class="section card">
+        <div class="section-header">
+          <div>
+          <h2>2. Training Dataset Segmentation</h2>
+          <p>
+These customer segments are generated from the complete training dataset used during model development. They provide an overall view of the customer base and remain unchanged unless the model is retrained.
+</p>
+<div class="info-note">
+<strong>ℹ️ Note:</strong> These values summarize the original training dataset and are shown for comparison. Uploaded datasets are analyzed separately in the <strong>Live Prediction</strong> section above.
+</div>
+          </div>
+          <span class="badge">Training Dataset Summary</span>
+        </div>
+        <div class="table-panel">
+          <table>
+            <thead>
+              <tr>
+                <th>Segment</th>
+                <th>Meaning</th>
+              </tr>
+            </thead>
+            <tbody id="segment-table"></tbody>
+          </table>
+        </div>
+        <div id="segment-summary" class="text-muted" style="margin-top: 16px;"></div>
+       <p class="text-muted">
+Generated file:
+<code>data/processed/segmented_customers.csv</code>
+</p>
+      </section>
+
+      <section id="model" class="section card split">
+        <div>
+          <h2>3. Best Machine Learning Model</h2>
+          <p>The pipeline compares multiple algorithms and selects the top performer.</p>
+          <div class="feature-card">
+            <strong>Best Model</strong>
+            <p class="large">Loading...</p>
+          </div>
+          <div class="model-list">
+            <div class="chip">Logistic Regression</div>
+            <div class="chip">Random Forest</div>
+            <div class="chip active">Gradient Boosting</div>
+            <div class="chip">XGBoost</div>
+          </div>
+        </div>
+        <div class="mini-graph" id="model-performance-graph">
+          <h3>Performance Comparison</h3>
+          <div class="bars"></div>
+        </div>
+      </section>
+
+      <section id="metrics" class="section card grid-3">
+        <h2>4. Model Performance Metrics</h2>
+        <p>Example metrics demonstrating the model's predictive strength.</p>
+        <div class="metric-card">
+          <span>Accuracy</span>
+          <strong>—</strong>
+        </div>
+        <div class="metric-card">
+          <span>Precision</span>
+          <strong>—</strong>
+        </div>
+        <div class="metric-card">
+          <span>Recall</span>
+          <strong>—</strong>
+        </div>
+        <div class="metric-card">
+          <span>F1 Score</span>
+          <strong>—</strong>
+        </div>
+        <div class="metric-card">
+          <span>ROC-AUC</span>
+          <strong>—</strong>
+        </div>
+      </section>
+
+      <section id="explainability" class="section card">
+        <div class="section-header">
+          <div>
+            <h2>5. Explainable AI</h2>
+          <p>
+Top features identified by SHAP and ELI5 that contribute most to customer churn predictions.
+</p>
+          </div>
+          <button id="toggle-features" class="button button-secondary small">Show Importance</button>
+        </div>
+        <ul class="feature-list" id="importance-list"></ul>
+       <p class="text-muted">SHAP &amp; ELI5 reports: <code>reports/shap/</code></p>
+      </section>
+
+      <section id="sql" class="section card split">
+        <div>
+          <h2>6. SQL Analytics Reports</h2>
+          <p>
+Business intelligence reports generated using SQL queries on the telecom customer database.
+</p>
+          <ul class="sql-list" id="sql-report-list"></ul>
+        </div>
+        <div class="feature-card accent">
+          <strong>Key Analytics</strong>
+          <p>Total call duration, recharge frequency, complaint analysis, and customer usage aggregation.</p>
+        </div>
+      </section>
+
+      <section id="visualizations" class="section card">
+        <h2>7. Visualizations</h2>
+      <p>
+Automatically generated visualizations used to evaluate customer behavior, model performance, and churn patterns.
+</p>
+        <div class="visualization-grid" id="visualization-grid"></div>
+        <p class="text-muted">Generated charts and visualizations: <code>reports/figures/</code></p>
+      </section>
+
+      <section id="reports" class="section card grid-2">
+        <h2>8. Trained Model & Reporting Outputs</h2>
+        <div class="report-card">
+          <h3>Trained Machine Learning Model</h3>
+          <p>The best-performing model is saved for future predictions and deployment.</p>
+          <code>models/best_churn_model.joblib</code>
+        </div>
+        <div class="report-card">
+          <h3>Executive Summary</h3>
+          <p>Executive report containing model performance, key churn drivers, customer segmentation insights, and business recommendations.</p>
+          <code>reports/executive_summary.md</code>
+        </div>
+        <div class="report-card full-width">
+          <h3>Presentation</h3>
+          <p>Presentation prepared for business stakeholders, technical reviews, and project demonstrations.</p>
+          <code>reports/telecom_churn_report.pptx</code>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p>
+Built with Python, Scikit-learn, FastAPI, SQLite, SHAP, ELI5, HTML, CSS, and JavaScript.
+</p>
+    </footer>
+  </div>
+
+  <script src="/static/script.js"></script>
+</body>
+</html>
