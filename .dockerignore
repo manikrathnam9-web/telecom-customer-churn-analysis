@@ -1,0 +1,12 @@
+.venv/
+venv/
+.git/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.matplotlib_cache/
+archive/
+.env
+*.log
+notebooks/
+tests/

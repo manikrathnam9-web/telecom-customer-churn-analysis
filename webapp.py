@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import io
+import json
 import logging
+import os
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -9,7 +12,8 @@ import joblib
 import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent
@@ -19,40 +23,67 @@ if str(SRC_DIR) not in sys.path:
 
 from telecom_churn.config import (  # noqa: E402
     FIGURES_DIR,
+    INTERIM_DATA_DIR,
     MODELS_DIR,
     PROCESSED_DATA_DIR,
     PROJECT_ROOT,
     REPORTS_DIR,
     SHAP_DIR,
+    SQL_DIR,
 )
+from telecom_churn.data import validate_uploaded_dataframe  # noqa: E402
+from telecom_churn.explainability import explain_individual_predictions  # noqa: E402
 from telecom_churn.features import build_modeling_table  # noqa: E402
 from telecom_churn.segmentation import score_and_segment  # noqa: E402
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
+logging.basicConfig(level=getattr(logging, LOG_LEVEL, logging.INFO), format="%(levelname)s:%(name)s:%(message)s")
 LOGGER = logging.getLogger(__name__)
-LATEST_ANALYSIS = None
 
-app = FastAPI(title="Telecom Churn Analytics")
-app.mount("/static", StaticFiles(directory=PROJECT_ROOT), name="static")
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "5"))
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "http://127.0.0.1:8000,http://localhost:8000").split(",")
+    if origin.strip()
+]
+
+app = FastAPI(
+    title="Telecom Churn Analytics API",
+    description="Production API for telecom customer churn prediction, explainability, segmentation, and SQL analytics.",
+    version="2.0.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)
+
+# Mount ONLY the generated figures directory (never PROJECT_ROOT)
+FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/static/reports/figures", StaticFiles(directory=FIGURES_DIR), name="figures")
 
 FIGURE_FILES = [
     ("01_churn_distribution.png", "Churn Distribution"),
-    ("02_tenure_by_churn.png", "Tenure by Churn"),
-    ("03_network_quality_by_churn.png", "Network Quality by Churn"),
-    ("04_complaints_by_churn.png", "Complaints by Churn"),
+    ("02_tenure_by_churn.png", "Account Tenure by Churn"),
+    ("03_network_quality_by_churn.png", "Total Call Minutes by Churn"),
+    ("04_complaints_by_churn.png", "Service Calls by Churn"),
     ("05_correlation_heatmap.png", "Correlation Heatmap"),
     ("06_model_comparison.png", "Model Comparison"),
     ("07_confusion_matrix.png", "Confusion Matrix"),
     ("08_roc_curve.png", "ROC Curve"),
     ("09_shap_feature_importance.png", "SHAP Feature Importance"),
-    ("10_eli5_permutation_importance.png", "ELI5 Permutation Importance"),
+    ("10_eli5_permutation_importance.png", "Permutation Importance"),
 ]
 
 SQL_REPORTS = [
-    "Total call duration",
-    "Recharge frequency",
-    "Complaint analysis",
-    "Customer usage aggregation",
+    ("01_call_duration_analysis", "Total Call Duration Analysis"),
+    ("02_recharge_frequency_analysis", "Customer Value & Revenue Analysis"),
+    ("03_complaint_analysis", "Complaint & Service Call Analysis"),
+    ("04_customer_usage_aggregation", "Customer Usage Aggregation"),
 ]
 
 
@@ -66,15 +97,8 @@ def _serialize_customer_id(value) -> int | str | None:
     return str(value)
 
 
-def _detect_upload_schema(df: pd.DataFrame) -> str:
-    external_markers = {"account_length", "total_minutes", "total_charges", "customer_service_calls"}
-    if external_markers.intersection(df.columns):
-        return "external"
-    return "synthetic"
-
-
-def _tables_from_upload(df: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    if _detect_upload_schema(df) == "external":
+def _tables_from_upload(df: pd.DataFrame, schema: str) -> dict[str, pd.DataFrame]:
+    if schema == "external":
         return {"full_customers": df}
     empty = pd.DataFrame()
     return {
@@ -92,14 +116,133 @@ def _load_csv(path: Path) -> pd.DataFrame | None:
     return None
 
 
+def _load_model_and_threshold():
+    model_path = MODELS_DIR / "best_churn_model.joblib"
+    if not model_path.exists():
+        raise HTTPException(status_code=503, detail="Trained model artifact is not available.")
+    try:
+        model = joblib.load(model_path)
+    except Exception as exc:
+        LOGGER.error("Failed to load model: %s", exc)
+        raise HTTPException(status_code=500, detail="Unable to load prediction model.") from exc
+
+    threshold = 0.5
+    meta_path = MODELS_DIR / "model_metadata.json"
+    if meta_path.exists():
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            threshold = float(meta.get("prediction_threshold", 0.5))
+        except Exception:
+            pass
+    return model, threshold
+
+
 def _percent(value: float) -> float:
     return round(float(value) * 100, 2)
+
+
+def _clean_csv_content(content_bytes: bytes) -> bytes:
+    try:
+        text = content_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=400, detail="CSV must be UTF-8 encoded text.") from exc
+    lines = [line for line in text.splitlines() if line.strip()]
+    if not lines:
+        raise HTTPException(status_code=400, detail="Uploaded CSV is empty.")
+    start_idx = 0
+    for i, line in enumerate(lines):
+        if "customer_id" in line:
+            start_idx = i
+            break
+    return "\n".join(lines[start_idx:]).encode("utf-8")
+
+
+@app.get("/static/styles.css")
+async def serve_css():
+    return FileResponse(PROJECT_ROOT / "styles.css", media_type="text/css")
+
+
+@app.get("/static/script.js")
+async def serve_js():
+    return FileResponse(PROJECT_ROOT / "script.js", media_type="application/javascript")
 
 
 @app.get("/", response_class=HTMLResponse)
 async def index() -> HTMLResponse:
     html_path = PROJECT_ROOT / "index.html"
     return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+
+
+@app.get("/health")
+@app.get("/api/health")
+async def health() -> dict:
+    model_ready = (MODELS_DIR / "best_churn_model.joblib").exists()
+    return {
+        "status": "ok" if model_ready else "degraded",
+        "model_ready": model_ready,
+        "version": app.version,
+    }
+
+
+@app.get("/api/model")
+async def model_info() -> dict:
+    meta_path = MODELS_DIR / "model_metadata.json"
+    metrics_df = _load_csv(REPORTS_DIR / "model_metrics.csv")
+    metadata = {}
+    if meta_path.exists():
+        metadata = json.loads(meta_path.read_text(encoding="utf-8"))
+    models = metrics_df.to_dict(orient="records") if metrics_df is not None else []
+    return {"metadata": metadata, "models": models}
+
+
+@app.get("/api/explainability")
+async def explainability_info() -> dict:
+    shap_df = _load_csv(SHAP_DIR / "shap_feature_importance.csv")
+    perm_df = _load_csv(SHAP_DIR / "eli5_permutation_importance.csv")
+    shap_items = []
+    if shap_df is not None and not shap_df.empty:
+        shap_items = [
+            {
+                "feature": str(r["feature"]).replace("num__", "").replace("cat__", ""),
+                "mean_abs_shap": round(float(r["mean_abs_shap"]), 5),
+            }
+            for _, r in shap_df.head(12).iterrows()
+        ]
+    perm_items = []
+    if perm_df is not None and not perm_df.empty:
+        perm_items = [
+            {
+                "feature": str(r["feature"]),
+                "importance_mean": round(float(r["importance_mean"]), 5),
+                "importance_std": round(float(r["importance_std"]), 5),
+            }
+            for _, r in perm_df.head(12).iterrows()
+        ]
+    return {"shap": shap_items, "permutation": perm_items}
+
+
+@app.get("/api/sql-analytics")
+async def sql_analytics() -> dict:
+    db_path = INTERIM_DATA_DIR / "telecom_churn.sqlite"
+    reports_out = []
+    for stem, title in SQL_REPORTS:
+        csv_path = PROCESSED_DATA_DIR / f"{stem}.csv"
+        df = _load_csv(csv_path)
+        if df is None and db_path.exists() and (SQL_DIR / f"{stem}.sql").exists():
+            query = (SQL_DIR / f"{stem}.sql").read_text(encoding="utf-8")
+            with sqlite3.connect(db_path) as conn:
+                df = pd.read_sql_query(query, conn)
+        preview = df.head(5).fillna("").to_dict(orient="records") if df is not None else []
+        reports_out.append(
+            {
+                "id": stem,
+                "title": title,
+                "row_count": int(len(df)) if df is not None else 0,
+                "columns": list(df.columns) if df is not None else [],
+                "preview": preview,
+            }
+        )
+    return {"reports": reports_out}
 
 
 @app.get("/api/dashboard")
@@ -110,7 +253,7 @@ async def dashboard() -> dict:
     eli5_df = _load_csv(SHAP_DIR / "eli5_permutation_importance.csv")
     segmented_df = _load_csv(PROCESSED_DATA_DIR / "segmented_customers.csv")
 
-    best_model = "Gradient Boosting"
+    best_model = "Random Forest"
     metrics = {}
     model_comparison = []
     if metrics_df is not None and not metrics_df.empty:
@@ -122,6 +265,7 @@ async def dashboard() -> dict:
             "recall": _percent(best_row["recall"]),
             "f1": _percent(best_row["f1"]),
             "roc_auc": _percent(best_row["roc_auc"]),
+            "pr_auc": _percent(best_row["pr_auc"]) if "pr_auc" in best_row else None,
         }
         model_comparison = [
             {
@@ -131,6 +275,16 @@ async def dashboard() -> dict:
             for _, row in metrics_df.iterrows()
         ]
 
+    shap_factors = []
+    if shap_df is not None and not shap_df.empty and shap_df["mean_abs_shap"].sum() > 0:
+        shap_factors = [
+            {
+                "feature": str(row["feature"]).replace("num__", "").replace("cat__", ""),
+                "importance": round(float(row["mean_abs_shap"]), 4),
+            }
+            for _, row in shap_df.head(8).iterrows()
+        ]
+
     importance = []
     if eli5_df is not None and not eli5_df.empty:
         importance = [
@@ -138,25 +292,70 @@ async def dashboard() -> dict:
             for _, row in eli5_df.head(8).iterrows()
             if float(row.get("importance_mean", 0)) > 0
         ]
-    if not importance and shap_df is not None and not shap_df.empty:
-        importance = [
-            str(row["feature"])
-            for _, row in shap_df.head(8).iterrows()
-            if float(row.get("mean_abs_shap", 0)) > 0
-        ]
 
-    segment_counts = {}
+    segment_counts: dict[str, int] = {}
+    portfolio_kpis = {
+        "total_customers": 0,
+        "churned_customers": 0,
+        "churn_rate": 0.0,
+        "at_risk_customers": 0,
+        "revenue_at_risk": 0.0,
+    }
+    if segmented_df is not None and not segmented_df.empty:
+        if "customer_segment" in segmented_df.columns:
+            segment_counts = {
+                str(k): int(v) for k, v in segmented_df["customer_segment"].value_counts().to_dict().items()
+            }
+        total = int(len(segmented_df))
+        churned = int(segmented_df["churn"].sum()) if "churn" in segmented_df.columns else 0
+        at_risk = int(segment_counts.get("At Risk", 0))
+        rev_at_risk = (
+            round(float(segmented_df["revenue_at_risk"].sum()), 2)
+            if "revenue_at_risk" in segmented_df.columns
+            else 0.0
+        )
+        portfolio_kpis = {
+            "total_customers": total,
+            "churned_customers": churned,
+            "churn_rate": round((churned / total) * 100, 2) if total else 0.0,
+            "at_risk_customers": at_risk,
+            "revenue_at_risk": rev_at_risk,
+        }
 
-    global LATEST_ANALYSIS
-
-    if LATEST_ANALYSIS is not None:
-        segment_counts = LATEST_ANALYSIS["segment_counts"]
-    elif segmented_df is not None and "customer_segment" in segmented_df.columns:
-        segment_counts = segmented_df["customer_segment"].value_counts().to_dict()
-
-        leaderboard = []
-        if leaderboard_df is not None and not leaderboard_df.empty:
-            leaderboard = leaderboard_df.to_dict(orient="records")
+    leaderboard = []
+    if leaderboard_df is not None and not leaderboard_df.empty:
+        leaderboard = leaderboard_df.to_dict(orient="records")
+        if portfolio_kpis["total_customers"] == 0:
+            total_lb = int(leaderboard_df["customers"].sum())
+            at_risk_row = leaderboard_df[leaderboard_df["customer_segment"] == "At Risk"]
+            at_risk_lb = int(at_risk_row["customers"].sum()) if not at_risk_row.empty else 0
+            rev_lb = (
+                round(float(leaderboard_df["total_revenue_at_risk"].sum()), 2)
+                if "total_revenue_at_risk" in leaderboard_df.columns
+                else 0.0
+            )
+            segment_counts = {
+                str(r["customer_segment"]): int(r["customers"])
+                for _, r in leaderboard_df.iterrows()
+            }
+            meta_path = MODELS_DIR / "model_metadata.json"
+            churn_rate_lb = 0.0
+            churned_lb = 0
+            if meta_path.exists():
+                try:
+                    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                    pos_rate = float(meta.get("class_distribution", {}).get("train_positive_rate", 0.0))
+                    churn_rate_lb = round(pos_rate * 100, 2)
+                    churned_lb = int(round(total_lb * pos_rate))
+                except Exception:
+                    pass
+            portfolio_kpis = {
+                "total_customers": total_lb,
+                "churned_customers": churned_lb,
+                "churn_rate": churn_rate_lb,
+                "at_risk_customers": at_risk_lb,
+                "revenue_at_risk": rev_lb,
+            }
 
     figures = [
         {
@@ -176,41 +375,13 @@ async def dashboard() -> dict:
         "metrics": metrics,
         "model_comparison": model_comparison,
         "importance_factors": importance,
+        "shap_factors": shap_factors,
         "segment_counts": segment_counts,
         "segment_leaderboard": leaderboard,
-        "sql_reports": SQL_REPORTS,
+        "portfolio_kpis": portfolio_kpis,
+        "sql_reports": [title for _, title in SQL_REPORTS],
         "figures": figures,
-        "outputs": {
-    "model": "models/best_churn_model.joblib",
-    "executive_summary": "reports/executive_summary.md",
-    "presentation": "reports/telecom_churn_report.pptx",
-    "segmented_customers": "data/processed/segmented_customers.csv",
-    "uploaded_customers": (
-        LATEST_ANALYSIS["total_customers"]
-        if LATEST_ANALYSIS
-        else 0
-    ),
-    "uploaded_churn_rate": (
-        LATEST_ANALYSIS["churn_rate"]
-        if LATEST_ANALYSIS
-        else 0
-    ),
-},
     }
-
-
-def _clean_csv_content(content_bytes: bytes) -> bytes:
-    try:
-        text = content_bytes.decode("utf-8")
-        lines = text.splitlines()
-        start_idx = 0
-        for i, line in enumerate(lines):
-            if "customer_id" in line:
-                start_idx = i
-                break
-        return "\n".join(lines[start_idx:]).encode("utf-8")
-    except Exception:
-        return content_bytes
 
 
 @app.post("/api/analyze")
@@ -218,109 +389,93 @@ async def analyze(
     file: UploadFile | None = File(default=None),
     csv_text: str | None = Form(default=None),
 ) -> dict:
-    if file is None and not csv_text:
+    if file is None and (csv_text is None or not csv_text.strip()):
         raise HTTPException(status_code=400, detail="Submit a CSV file or CSV text.")
 
-    content = await file.read() if file is not None else csv_text.encode("utf-8")
-    content = _clean_csv_content(content)
-    try:
-        df = pd.read_csv(io.BytesIO(content))
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Unable to parse CSV: {exc}") from exc
+    if file is not None:
+        filename = (file.filename or "").lower()
+        if filename and not filename.endswith(".csv"):
+            raise HTTPException(status_code=400, detail="Only .csv files are accepted.")
+        content = await file.read()
+    else:
+        content = (csv_text or "").encode("utf-8")
 
-    if "customer_id" not in df.columns:
-        raise HTTPException(status_code=400, detail="CSV must contain a customer_id column.")
-
-    model_path = MODELS_DIR / "best_churn_model.joblib"
-    if not model_path.exists():
+    if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(
-            status_code=500,
-            detail="Model not trained. Run: python -m telecom_churn.pipeline",
+            status_code=413,
+            detail=f"Uploaded CSV exceeds maximum allowed size of {MAX_UPLOAD_MB} MB.",
         )
 
+    cleaned = _clean_csv_content(content)
     try:
-        model = joblib.load(model_path)
+        df = pd.read_csv(io.BytesIO(cleaned))
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Unable to load model: {exc}") from exc
+        raise HTTPException(status_code=400, detail="Unable to parse CSV format.") from exc
 
     try:
-        modeling_table = build_modeling_table(_tables_from_upload(df))
-        print("\n========== MODELING TABLE ==========")
-        print(modeling_table.head())
-        print(modeling_table.shape)
-        print(modeling_table.columns.tolist())
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Unable to build modeling table: {exc}") from exc
+        df, schema = validate_uploaded_dataframe(df)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    model, threshold = _load_model_and_threshold()
 
     try:
-        scored = score_and_segment(model, modeling_table)
+        modeling_table = build_modeling_table(_tables_from_upload(df, schema))
+        scored = score_and_segment(model, modeling_table, threshold=threshold)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}") from exc
+        LOGGER.error("Scoring failed: %s", exc)
+        raise HTTPException(status_code=400, detail="Unable to score uploaded dataset.") from exc
 
-    scored = scored.fillna(0)
-    scored["prediction"] = np.where(scored["churn_probability"] >= 0.5, "Churn", "No Churn")
+    scored["prediction"] = np.where(scored["churn_probability"] >= threshold, "Churn", "No Churn")
+
+    # Compute genuine SHAP explanations for top 10 highest-risk customers
+    top_scored = scored.head(10)
+    if hasattr(model, "feature_names_in_"):
+        X_top = top_scored.reindex(columns=model.feature_names_in_, fill_value=0)
+    else:
+        X_top = top_scored
+    shap_drivers = explain_individual_predictions(model, X_top, top_k=4)
+
+    explanations = [
+        {
+            "customer_id": _serialize_customer_id(row["customer_id"]),
+            "top_drivers": drivers if drivers else [str(row["recommended_action"])],
+        }
+        for (_, row), drivers in zip(top_scored.iterrows(), shap_drivers)
+    ]
 
     results = [
         {
             "customer_id": _serialize_customer_id(row["customer_id"]),
-            "churn_probability": float(row["churn_probability"]),
-            "prediction": row["prediction"],
-            "segment": str(row.get("customer_segment", "Unknown")),
+            "churn_probability": round(float(row["churn_probability"]), 4),
+            "prediction": str(row["prediction"]),
+            "risk_category": str(row.get("risk_category", "Low")),
+            "segment": str(row.get("customer_segment", "Loyal")),
+            "monthly_revenue": round(float(row.get("monthly_revenue", 0.0)), 2),
+            "revenue_at_risk": round(float(row.get("revenue_at_risk", 0.0)), 2),
+            "recommended_action": str(row.get("recommended_action", "")),
         }
         for _, row in scored.iterrows()
     ]
 
-    segment_counts = scored["customer_segment"].value_counts().to_dict()
-
-    churn_rate = round(
-    (scored["prediction"] == "Churn").mean() * 100,
-    2
-)
-    explanations = []
-    for _, row in scored.head(10).iterrows():
-        top_drivers = []
-
-        if row.get("complaint_intensity", 0) > 0.5:
-            top_drivers.append("High complaint intensity")
-
-        if row.get("recharge_gap_risk", 0) == 1:
-            top_drivers.append("Recharge gap risk")
-
-        if row.get("network_complaint_risk", 0) == 1:
-            top_drivers.append("Network complaint risk")
-
-        if row.get("data_usage_actual_gb", 0) < 5:
-            top_drivers.append("Low data usage")
-
-        if row.get("voice_minutes_30d", 0) < 40:
-            top_drivers.append("Low voice usage")
-
-        if not top_drivers:
-            top_drivers.append("Stable engagement profile")
-
-        explanations.append(
-            {
-                "customer_id": _serialize_customer_id(row["customer_id"]),
-                "top_drivers": top_drivers,
-            }
-        )
-
-    global LATEST_ANALYSIS
-
-    LATEST_ANALYSIS = {
-        "segment_counts": segment_counts,
-        "total_customers": len(scored),
-        "churn_rate": churn_rate,
-        "results": results,
-        "explanations": explanations,
-    }
+    segment_counts = {str(k): int(v) for k, v in scored["customer_segment"].value_counts().to_dict().items()}
+    risk_counts = {str(k): int(v) for k, v in scored["risk_category"].value_counts().to_dict().items()}
+    churned_count = int((scored["prediction"] == "Churn").sum())
+    total_count = int(len(scored))
+    churn_rate = round((churned_count / total_count) * 100, 2) if total_count else 0.0
+    total_rev_at_risk = round(float(scored["revenue_at_risk"].sum()), 2)
 
     return {
         "results": results,
         "summary": {
-            "total_customers": len(scored),
+            "total_customers": total_count,
+            "churned_customers": churned_count,
             "churn_rate": churn_rate,
+            "at_risk_customers": int(segment_counts.get("At Risk", 0)),
+            "total_revenue_at_risk": total_rev_at_risk,
             "segment_counts": segment_counts,
+            "risk_counts": risk_counts,
+            "threshold_used": round(threshold, 4),
         },
         "explanations": explanations,
     }
@@ -334,11 +489,20 @@ async def sample() -> dict:
     if sample_path.exists():
         try:
             with open(sample_path, "r", encoding="utf-8") as f:
-                lines = [f.readline() for _ in range(6)]
+                lines = [f.readline() for _ in range(11)]
             return {"csv_text": "".join(lines)}
         except Exception as exc:
-            raise HTTPException(status_code=500, detail=f"Error reading sample data: {exc}") from exc
-    return {"csv_text": ""}
+            LOGGER.error("Error reading sample data: %s", exc)
+            raise HTTPException(status_code=500, detail="Error reading sample data.") from exc
+    sample_csv = (
+        "customer_id,state,account_length,international_plan,voice_mail_plan,customer_service_calls,total_day_minutes,total_day_calls\n"
+        "SAMPLE_101,KS,128,No,Yes,1,265.1,110\n"
+        "SAMPLE_102,NY,65,Yes,No,4,295.0,120\n"
+        "SAMPLE_103,CA,210,No,No,0,140.5,85\n"
+        "SAMPLE_104,TX,42,Yes,No,5,280.2,115\n"
+        "SAMPLE_105,FL,95,No,Yes,2,190.0,98\n"
+    )
+    return {"csv_text": sample_csv}
 
 
 @app.post("/api/predict_customer")
@@ -352,6 +516,9 @@ async def predict_customer(
     total_day_minutes: float = Form(180.0),
     total_day_calls: int = Form(100),
 ) -> dict:
+    if account_length < 0 or customer_service_calls < 0 or total_day_minutes < 0 or total_day_calls < 0:
+        raise HTTPException(status_code=400, detail="Numeric customer inputs must be non-negative.")
+
     data = {
         "customer_id": [customer_id],
         "state": [state],
@@ -373,68 +540,31 @@ async def predict_customer(
         "total_intl_calls": [3],
         "total_intl_charge": [2.7],
         "customer_service_calls": [customer_service_calls],
-        "churn": [0],
-        "split": ["test"],
-        "has_international_plan": [1 if international_plan == "Yes" else 0],
-        "has_voice_mail_plan": [1 if voice_mail_plan == "Yes" else 0],
-        "total_minutes": [total_day_minutes + 200.0 + 200.0 + 10.0],
-        "total_calls": [total_day_calls + 100 + 100 + 3],
-        "total_charges": [round(total_day_minutes * 0.17 + 17.0 + 9.0 + 2.7, 2)],
-        "avg_charge_per_minute": [0.09],
-        "support_call_rate": [round(customer_service_calls / max(1, total_day_calls + 100 + 100 + 3), 4)],
-        "high_service_calls": [1 if customer_service_calls >= 4 else 0],
-        "usage_intensity": ["medium_usage"],
-        "customer_value_segment": ["medium_value"],
-        "rule_based_churn_risk_score": [10],
-        "rule_based_churn_risk_level": ["low"],
     }
     df = pd.DataFrame(data)
-
-    model_path = MODELS_DIR / "best_churn_model.joblib"
-    if not model_path.exists():
-        raise HTTPException(
-            status_code=500,
-            detail="Model not trained. Run: python -m telecom_churn.pipeline",
-        )
-
-    try:
-        model = joblib.load(model_path)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Unable to load model: {exc}") from exc
+    model, threshold = _load_model_and_threshold()
 
     try:
         modeling_table = build_modeling_table({"full_customers": df})
+        scored = score_and_segment(model, modeling_table, threshold=threshold)
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Unable to build modeling table: {exc}") from exc
+        LOGGER.error("Single prediction failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Single customer prediction failed.") from exc
 
-    try:
-        scored = score_and_segment(model, modeling_table)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {exc}") from exc
-
-    scored = scored.fillna(0)
-    scored["prediction"] = np.where(scored["churn_probability"] >= 0.5, "Churn", "No Churn")
     row = scored.iloc[0]
-
-    top_drivers = []
-    if row.get("complaint_intensity", 0) > 0.5:
-        top_drivers.append("High complaint intensity")
-    if row.get("recharge_gap_risk", 0) == 1:
-        top_drivers.append("Recharge gap risk")
-    if row.get("network_complaint_risk", 0) == 1:
-        top_drivers.append("Network complaint risk")
-    if row.get("data_usage_actual_gb", 0) < 5:
-        top_drivers.append("Low data usage")
-    if row.get("voice_minutes_30d", 0) < 40:
-        top_drivers.append("Low voice usage")
-    if not top_drivers:
-        top_drivers.append("Stable engagement profile")
+    prediction = "Churn" if float(row["churn_probability"]) >= threshold else "No Churn"
+    X_single = scored.reindex(columns=model.feature_names_in_, fill_value=0) if hasattr(model, "feature_names_in_") else scored
+    drivers_list = explain_individual_predictions(model, X_single, top_k=4)
+    top_drivers = drivers_list[0] if drivers_list and drivers_list[0] else [str(row["recommended_action"])]
 
     return {
         "customer_id": _serialize_customer_id(row["customer_id"]),
-        "churn_probability": float(row["churn_probability"]),
-        "prediction": row["prediction"],
-        "segment": str(row.get("customer_segment", "Unknown")),
+        "churn_probability": round(float(row["churn_probability"]), 4),
+        "prediction": prediction,
+        "risk_category": str(row.get("risk_category", "Low")),
+        "segment": str(row.get("customer_segment", "Loyal")),
+        "revenue_at_risk": round(float(row.get("revenue_at_risk", 0.0)), 2),
+        "recommended_action": str(row.get("recommended_action", "")),
         "top_drivers": top_drivers,
     }
 
@@ -442,4 +572,5 @@ async def predict_customer(
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run(app, host="127.0.0.1", port=port)

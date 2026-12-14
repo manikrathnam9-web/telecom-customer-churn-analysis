@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: telecom-churn-analytics
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      - key: MAX_UPLOAD_MB
+        value: "5"
+      - key: ALLOWED_ORIGINS
+        value: "*"

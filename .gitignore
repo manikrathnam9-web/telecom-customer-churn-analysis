@@ -35,3 +35,15 @@ tools/
 
 # Logs
 *.log
+
+# Pre-audit backup archive
+archive/
+
+# Raw and processed customer datasets (exclude from public Git repo)
+data/raw/
+data/processed/
+
+# Credentials / keys
+*.pem
+*.key
+secrets/

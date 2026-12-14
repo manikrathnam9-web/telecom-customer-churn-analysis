@@ -1,227 +1,79 @@
-# Telecom Customer Churn Analysis
+# Telecom Customer Churn Analysis Platform
 
-End-to-end churn prediction project for the telecom industry using SQL analytics, machine learning, SHAP explainability, ELI5-style feature importance, customer segmentation, and executive reporting.
+An end-to-end, production-ready Data Science & Machine Learning web application for predicting telecom customer churn, quantifying revenue at risk, explaining predictions with SHAP, running SQLite analytics, and recommending targeted retention actions.
 
-## 🛠 Technologies Used
+## Key Capabilities
 
-- Python
-- Pandas
-- NumPy
-- Scikit-learn
-- SQL (SQLite)
-- Matplotlib
-- Joblib
-- Jupyter Notebook
-- SHAP (optional)
-- ELI5 (optional)
-- XGBoost (optional)
-- VS Code
-- Git & GitHub
+- **Leakage-Free ML Pipeline**: Stratified train / validation / test workflow comparing Random Forest, XGBoost, Gradient Boosting, and Logistic Regression with independent preprocessing pipelines, PR-AUC, Brier score calibration, and validation-tuned decision thresholds.
+- **Explainable AI (SHAP & Permutation Importance)**: Real `TreeExplainer` SHAP global & per-customer attributions alongside scikit-learn `permutation_importance`.
+- **Customer Segmentation & Revenue at Risk**: Mutually exclusive segments (`At Risk`, `Dormant`, `Loyal`), risk categories (`High`, `Medium`, `Low`), revenue-at-risk calculation, and explainable retention actions.
+- **SQL Analytics**: SQLite analytical queries for call duration, customer value/CLV, service complaints, and usage aggregation, verified against Pandas.
+- **Hardened FastAPI Backend & Interactive Dashboard**: Isolated per-request CSV scoring, strict schema/size validation, `/health` probe, CORS configuration, XSS-safe vanilla JS dashboard with search/filters, and Docker/Render deployment support.
 
-The current project run uses the provided dataset copied into `data/raw/external/`:
-
-- `full_customers.csv`
-- `train.csv`
-- `test.csv`
-- `customer_feedback.csv`
-- `campaign_uplift.csv`
-- `business_costs.csv`
-
-## Deliverables
-
-- `notebooks/Customer_Churn_Analysis.ipynb`
-- `sql/*.sql`
-- `src/telecom_churn/` reusable Python package
-- `models/best_churn_model.joblib`
-- `data/processed/segmented_customers.csv`
-- `reports/figures/*.png`
-- `reports/shap/*.csv`
-- `reports/executive_summary.md`
-- `reports/presentation_content.md`
-- `reports/telecom_churn_report.pptx`
-
-## Project Architecture
+## Architecture
 
 ```text
-                Raw Telecom Dataset
-                        │
-                        ▼
-               Data Cleaning & Validation
-                        │
-                        ▼
-              Feature Engineering (Python)
-                        │
-                        ▼
-                 SQL Data Aggregation
-                        │
-                        ▼
-              Exploratory Data Analysis
-                        │
-                        ▼
-          Machine Learning Model Training
-                        │
-                        ▼
-            Model Evaluation & Comparison
-                        │
-                        ▼
-         Explainability (SHAP / ELI5 Fallback)
-                        │
-                        ▼
-            Customer Segmentation
-                        │
-                        ▼
-        Business Recommendations & Reports
-                        │
-                        ▼
-      Executive Summary + PowerPoint + Model
-```
-## 📁 Project Structure
-
-```text
-telecom-churn-analysis/
-│
-├── data/
-│   ├── raw/
-│   │   └── external/
-│   └── processed/
-│
-├── models/
-│
-├── notebooks/
-│   └── Customer_Churn_Analysis.ipynb
-│
-├── reports/
-│
-├── sql/
-│
-├── src/
-│   └── telecom_churn/
-│
-├── README.md
-├── requirements.txt
-├── .gitignore
-├── webapp.py
-├── main.py
-├── index.html
-├── script.js
-└── styles.css
+Raw Telecom CSVs ──▶ Schema & Split Validation ──▶ Leakage-Free Feature Engineering
+                                                            │
+     ┌──────────────────────────────────────────────────────┴──────────────────────┐
+     ▼                                                                             ▼
+SQLite Analytics (sql/*.sql)                                  Stratified Train / Val / Test
+     │                                                                             │
+     ▼                                                                             ▼
+BI Summaries                                                  Random Forest / XGBoost / GB / LR
+                                                                                   │
+                                                                                   ▼
+FastAPI Backend (webapp.py) ◀── Model + Metadata + SHAP + Segmentation ◀───────────┘
+     │
+     ▼
+Responsive Analytics Dashboard (index.html, script.js, styles.css)
 ```
 
-## Web Dashboard
+## Model Performance (Held-Out Test Set, Leakage-Free)
 
-The FastAPI dashboard at `http://127.0.0.1:8000` includes:
+| Model | Val ROC-AUC | Test Accuracy | Test Precision | Test Recall | Test F1 | Test ROC-AUC | Test PR-AUC |
+|---|---|---|---|---|---|---|---|
+| **Random Forest** *(Selected)* | **87.31%** | **97.75%** | **97.62%** | **86.32%** | **91.62%** | **93.30%** | **90.84%** |
+| XGBoost | 87.12% | 97.75% | 97.62% | 86.32% | 91.62% | 93.34% | 90.88% |
+| Gradient Boosting | 86.79% | 97.90% | 100.00% | 85.26% | 92.05% | 92.86% | 90.67% |
+| Logistic Regression | 81.56% | 87.71% | 55.12% | 73.68% | 63.06% | 87.46% | 60.64% |
 
-- Live churn prediction from CSV upload or pasted data
-- Customer segmentation (Loyal / At Risk / Dormant)
-- Model performance metrics loaded from pipeline outputs
-- SHAP and ELI5-style feature importance
-- SQL analytics summary
-- Project visualizations from `reports/figures/`
-- Links to trained model and executive reports
+*(Note: Earlier pre-audit metrics of 99.25% accuracy / 99.82% ROC-AUC were caused by post-outcome target leakage in `customer_feedback.csv`, which has been removed.)*
 
 ## Quick Start
 
-### 1. Install dependencies
-
-```bash
+### 1. Setup Environment
+```powershell
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 2. Train the model (first run)
-
+### 2. Run the ML & Analytics Pipeline
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 python -m telecom_churn.pipeline
 ```
 
-The pipeline automatically uses `data/raw/external/full_customers.csv` when present. If the external dataset is absent, it falls back to synthetic telecom data for demonstration.
-
-### 3. Launch the web dashboard
-
+### 3. Start the Web Application
 ```powershell
 $env:PYTHONPATH = "$PWD\src"
 python webapp.py
 ```
+Open `http://127.0.0.1:8000` (API docs at `http://127.0.0.1:8000/docs`).
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
-
-### One-command launch (pipeline + dashboard)
-
+### 4. Run Tests
 ```powershell
-$env:PYTHONPATH = "$PWD\src"
-python main.py
+.venv\Scripts\python.exe -m pytest -v
 ```
 
-Use `python main.py --train` to force retraining, or `python main.py --no-browser` to skip opening a browser tab.
+## Docker & Cloud Deployment
+Build and run locally with Docker:
+```bash
+docker build -t telecom-churn-app .
+docker run -p 8000:8000 telecom-churn-app
+```
+A `render.yaml` Blueprint and `.env.example` are included for one-click deployment on Render (Docker Web Service with `/health` check).
 
-On Linux/macOS, set `PYTHONPATH=src` instead of the PowerShell syntax above.
-
-## Business Problem
-
-Telecom churn is driven by service quality, price pressure, recharge inactivity, complaints, weak onboarding, and competitor offers. This project predicts churn risk and assigns customers to retention segments:
-
-- **Loyal:** healthy customers suitable for loyalty and upsell.
-- **At Risk:** high churn probability customers needing save actions.
-- **Dormant:** low-activity customers needing win-back campaigns.
-
-## Modeling
-
-The project compares Logistic Regression, Random Forest, Gradient Boosting, and XGBoost if installed. Evaluation uses the dataset's provided `train` and `test` split when available, plus cross-validation on the training fold. Campaign response and uplift outcome fields are excluded from churn model training to reduce target leakage, but retained for segmentation and retention strategy.
-
-## 📊 Model Performance
-
-| Metric | Score |
-|---------|-------|
-| Best Model | Gradient Boosting |
-| Accuracy | 99.25% |
-| Precision | 100.00% |
-| Recall | 94.74% |
-| F1 Score | 97.30% |
-| ROC-AUC | 99.82% |
-
-### Key Findings
-
-- Achieved **99.25% Accuracy** on the test dataset.
-- Achieved **99.82% ROC-AUC**, indicating excellent discrimination between churn and non-churn customers.
-- Gradient Boosting outperformed the other machine learning models.
-- Customer segmentation identified **Loyal**, **At Risk**, and **Dormant** customers for targeted retention campaigns.
-## Explainability
-
-SHAP reports are generated when compatible dependencies are installed. ELI5-style permutation importance is generated using `sklearn.inspection.permutation_importance`, with optional `eli5` import support.
-
-## ATS-Friendly Resume Line
-
-Built an end-to-end telecom churn prediction system using Python, SQL, scikit-learn, SHAP, customer segmentation, and executive BI reporting; achieved high ROC-AUC and exported actionable retention recommendations.
-
-
-## 📷 Project Results
-
-### Model Comparison
-
-![Model Comparison](reports/figures/06_model_comparison.png)
-
----
-
-### Confusion Matrix
-
-![Confusion Matrix](reports/figures/07_confusion_matrix.png)
-
----
-
-### ROC Curve
-
-![ROC Curve](reports/figures/08_roc_curve.png)
-
----
-
-### SHAP Feature Importance
-
-![SHAP Feature Importance](reports/figures/09_shap_feature_importance.png)
-
----
-
-### ELI5 Permutation Importance
-
-![ELI5 Feature Importance](reports/figures/10_eli5_permutation_importance.png)
+## Documentation
+See [docs/TECHNICAL_DOCUMENTATION.md](docs/TECHNICAL_DOCUMENTATION.md) for the complete Data Dictionary, Feature Dictionary, Model Evaluation Report, SQL Schema, API Reference, and Testing Report.
