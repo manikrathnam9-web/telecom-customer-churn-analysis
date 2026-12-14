@@ -514,6 +514,7 @@ async def analyze(
             "segment": str(row.get("customer_segment", "Loyal")),
             "monthly_revenue": round(float(row.get("monthly_revenue", 0.0)), 2),
             "revenue_at_risk": round(float(row.get("revenue_at_risk", 0.0)), 2),
+            "revenue_status": str(row.get("revenue_status", "provided")),
             "recommended_action": str(row.get("recommended_action", "")),
         }
         for _, row in scored.iterrows()
@@ -525,6 +526,7 @@ async def analyze(
     total_count = int(len(scored))
     churn_rate = round((churned_count / total_count) * 100, 2) if total_count else 0.0
     total_rev_at_risk = round(float(scored["revenue_at_risk"].sum()), 2)
+    revenue_data_available = bool((scored.get("revenue_status", "provided") != "missing").any())
 
     return {
         "results": results,
@@ -534,6 +536,7 @@ async def analyze(
             "churn_rate": churn_rate,
             "at_risk_customers": int(segment_counts.get("At Risk", 0)),
             "total_revenue_at_risk": total_rev_at_risk,
+            "revenue_data_available": revenue_data_available,
             "segment_counts": segment_counts,
             "risk_counts": risk_counts,
             "threshold_used": round(threshold, 4),
@@ -556,12 +559,12 @@ async def sample() -> dict:
             LOGGER.error("Error reading sample data: %s", exc)
             raise HTTPException(status_code=500, detail="Error reading sample data.") from exc
     sample_csv = (
-        "customer_id,state,account_length,international_plan,voice_mail_plan,customer_service_calls,total_day_minutes,total_day_calls\n"
-        "SAMPLE_101,KS,128,No,Yes,1,265.1,110\n"
-        "SAMPLE_102,NY,65,Yes,No,4,295.0,120\n"
-        "SAMPLE_103,CA,210,No,No,0,140.5,85\n"
-        "SAMPLE_104,TX,42,Yes,No,5,280.2,115\n"
-        "SAMPLE_105,FL,95,No,Yes,2,190.0,98\n"
+        "customer_id,state,account_length,international_plan,voice_mail_plan,customer_service_calls,total_day_minutes,total_day_calls,total_day_charge,total_eve_charge,total_night_charge,total_intl_charge,total_charges\n"
+        "SAMPLE_101,KS,128,No,Yes,1,265.1,110,45.07,16.78,11.01,2.70,75.56\n"
+        "SAMPLE_102,NY,65,Yes,No,4,295.0,120,50.15,18.20,9.50,3.24,81.09\n"
+        "SAMPLE_103,CA,210,No,No,0,140.5,85,23.89,14.10,8.20,1.89,48.08\n"
+        "SAMPLE_104,TX,42,Yes,No,5,280.2,115,47.63,17.40,10.10,2.97,78.10\n"
+        "SAMPLE_105,FL,95,No,Yes,2,190.0,98,32.30,15.60,9.00,2.16,59.06\n"
     )
     return {"csv_text": sample_csv}
 

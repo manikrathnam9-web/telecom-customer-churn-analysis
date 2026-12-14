@@ -116,7 +116,7 @@ def find_optimal_threshold(y_true: pd.Series | np.ndarray, y_proba: np.ndarray) 
 
 def train_and_evaluate(df: pd.DataFrame, target: str, random_state: int = 42):
     """Train candidate models using stratified train/validation/test splits."""
-    feature_df = df.drop(columns=LEAKAGE_AND_ID_COLUMNS, errors="ignore")
+    feature_df = df.drop(columns=[*LEAKAGE_AND_ID_COLUMNS, "_revenue_provided"], errors="ignore")
 
     if "split" in df.columns and set(df["split"].unique()) >= {"train", "test"}:
         train_mask = df["split"].eq("train")

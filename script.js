@@ -236,7 +236,8 @@ function renderDatasetResults(payload) {
 
   currentResults = payload.results || [];
   const s = payload.summary || {};
-  datasetSummary.textContent = `Analyzed ${s.total_customers} customers · ${s.churned_customers} predicted churn (${s.churn_rate}%) · $${Number(s.total_revenue_at_risk || 0).toLocaleString()} revenue at risk (threshold ${s.threshold_used}).`;
+  const revNote = s.revenue_data_available === false ? ' · (No revenue/charge columns in CSV)' : '';
+  datasetSummary.textContent = `Analyzed ${s.total_customers} customers · ${s.churned_customers} predicted churn (${s.churn_rate}%) · $${Number(s.total_revenue_at_risk || 0).toLocaleString()} revenue at risk (threshold ${s.threshold_used})${revNote}.`;
 
   const loyal = s.segment_counts?.Loyal || 0;
   const atRisk = s.segment_counts?.['At Risk'] || 0;

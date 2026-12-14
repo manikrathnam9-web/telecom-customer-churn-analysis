@@ -128,13 +128,36 @@ def _build_external_modeling_table(tables: dict[str, pd.DataFrame]) -> pd.DataFr
     if "total_calls" not in model_df.columns:
         call_cols = [c for c in ["total_day_calls", "total_eve_calls", "total_night_calls", "total_intl_calls"] if c in model_df.columns]
         model_df["total_calls"] = model_df[call_cols].sum(axis=1) if call_cols else 0
-    if "total_charges" not in model_df.columns:
-        charge_cols = [c for c in ["total_day_charge", "total_eve_charge", "total_night_charge", "total_intl_charge"] if c in model_df.columns]
-        model_df["total_charges"] = model_df[charge_cols].sum(axis=1) if charge_cols else 0.0
+
+    # Resolve revenue/charges strictly from actual provided columns (never fabricate)
+    charge_cols = [
+        c for c in ["total_day_charge", "total_eve_charge", "total_night_charge", "total_intl_charge"]
+        if c in model_df.columns
+    ]
+    if "total_charges" in model_df.columns:
+        raw_rev = pd.to_numeric(model_df["total_charges"], errors="coerce")
+        model_df["_revenue_provided"] = raw_rev.notna()
+        model_df["total_charges"] = raw_rev.fillna(0.0)
+    elif charge_cols:
+        raw_rev = model_df[charge_cols].apply(pd.to_numeric, errors="coerce").sum(axis=1, min_count=1)
+        model_df["_revenue_provided"] = raw_rev.notna()
+        model_df["total_charges"] = raw_rev.fillna(0.0)
+    elif "monthly_revenue" in model_df.columns:
+        raw_rev = pd.to_numeric(model_df["monthly_revenue"], errors="coerce")
+        model_df["_revenue_provided"] = raw_rev.notna()
+        model_df["total_charges"] = raw_rev.fillna(0.0)
+    elif "monthly_bill" in model_df.columns:
+        raw_rev = pd.to_numeric(model_df["monthly_bill"], errors="coerce")
+        model_df["_revenue_provided"] = raw_rev.notna()
+        model_df["total_charges"] = raw_rev.fillna(0.0)
+    else:
+        model_df["_revenue_provided"] = False
+        model_df["total_charges"] = 0.0
 
     for col, default in [
         ("area_code", 415),
         ("number_vmail_messages", 0),
+        ("total_day_charge", 0.0),
         ("total_eve_minutes", 0.0),
         ("total_eve_calls", 0),
         ("total_eve_charge", 0.0),
@@ -147,9 +170,6 @@ def _build_external_modeling_table(tables: dict[str, pd.DataFrame]) -> pd.DataFr
     ]:
         if col not in model_df.columns:
             model_df[col] = default
-
-    if "total_day_charge" not in model_df.columns:
-        model_df["total_day_charge"] = model_df["total_day_minutes"] * 0.17
 
     if "churn" in model_df.columns:
         model_df["churn"] = pd.to_numeric(model_df["churn"], errors="coerce").fillna(0).astype(int)

@@ -15,7 +15,7 @@ def score_and_segment(
     if hasattr(model, "feature_names_in_"):
         X = model_df.reindex(columns=model.feature_names_in_, fill_value=0)
     else:
-        X = model_df.drop(columns=["churn", *LEAKAGE_AND_ID_COLUMNS], errors="ignore")
+        X = model_df.drop(columns=["churn", *LEAKAGE_AND_ID_COLUMNS, "_revenue_provided"], errors="ignore")
 
     scored = model_df.copy()
     scored["churn_probability"] = model.predict_proba(X)[:, 1]
@@ -32,9 +32,25 @@ def score_and_segment(
 
     # Resolve revenue and engagement columns across external & synthetic schemas
     if "total_charges" in scored.columns:
-        scored["monthly_revenue"] = pd.to_numeric(scored["total_charges"], errors="coerce").fillna(0.0)
+        scored["monthly_revenue"] = pd.to_numeric(scored["total_charges"], errors="coerce").fillna(0.0).clip(lower=0.0)
+    elif "monthly_revenue" in scored.columns:
+        scored["monthly_revenue"] = pd.to_numeric(scored["monthly_revenue"], errors="coerce").fillna(0.0).clip(lower=0.0)
     else:
-        scored["monthly_revenue"] = pd.to_numeric(scored.get("monthly_bill", 0.0), errors="coerce").fillna(0.0)
+        scored["monthly_revenue"] = pd.to_numeric(scored.get("monthly_bill", 0.0), errors="coerce").fillna(0.0).clip(lower=0.0)
+
+    if "_revenue_provided" in scored.columns:
+        rev_provided = scored["_revenue_provided"].astype(bool)
+    else:
+        rev_provided = pd.Series(
+            any(c in scored.columns for c in ["total_charges", "monthly_revenue", "monthly_bill"]),
+            index=scored.index,
+        )
+
+    scored["revenue_status"] = np.where(
+        ~rev_provided,
+        "missing",
+        np.where(scored["monthly_revenue"] == 0.0, "zero", "provided"),
+    )
     scored["monthly_bill"] = scored["monthly_revenue"]
     scored["revenue_at_risk"] = (scored["monthly_revenue"] * scored["churn_probability"]).round(2)
 
