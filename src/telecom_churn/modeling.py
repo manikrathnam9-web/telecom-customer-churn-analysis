@@ -233,9 +233,10 @@ def train_and_evaluate(df: pd.DataFrame, target: str, random_state: int = 42):
             "full_dataset_churn_rate": float(df[target].astype(int).mean()),
             "train_positive_rate": float(y_train_full.mean()),
             "test_positive_rate": float(y_test.mean()),
-            "train_rows": int(len(y_train_full)),
+            "train_rows": int(len(y_train)),
             "val_rows": int(len(y_val)),
             "test_rows": int(len(y_test)),
+            "train_full_rows": int(len(y_train_full)),
         },
     }
     return best_model, metrics, diagnostics

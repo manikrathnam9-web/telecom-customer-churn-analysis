@@ -9,9 +9,10 @@
     "full_dataset_churn_rate": 0.14491449144914492,
     "train_positive_rate": 0.145536384096024,
     "test_positive_rate": 0.1424287856071964,
-    "train_rows": 2666,
+    "train_rows": 2132,
     "val_rows": 534,
-    "test_rows": 667
+    "test_rows": 667,
+    "train_full_rows": 2666
   },
   "feature_count": 35,
   "feature_schema": [

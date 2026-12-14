@@ -62,6 +62,9 @@ def test_training_explainability_and_segmentation_on_synthetic(tmp_path):
 
     assert {"val_roc_auc", "pr_auc", "brier_score", "roc_auc"}.issubset(metrics.columns)
     assert ((diagnostics["y_proba"] >= 0) & (diagnostics["y_proba"] <= 1)).all()
+    dist = diagnostics["class_distribution"]
+    assert dist["train_rows"] + dist["val_rows"] + dist["test_rows"] == dist["full_dataset_rows"]
+    assert dist["train_full_rows"] == dist["train_rows"] + dist["val_rows"]
 
     reports = create_explainability_reports(
         best_model, diagnostics["X_test"], diagnostics["y_test"], tmp_path / "shap"
