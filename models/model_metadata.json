@@ -4,6 +4,9 @@
   "training_date_utc": "2026-12-14T12:39:34.549247+00:00",
   "dataset_source": "external (data/raw/external)",
   "class_distribution": {
+    "full_dataset_rows": 3333,
+    "full_dataset_churned": 483,
+    "full_dataset_churn_rate": 0.14491449144914492,
     "train_positive_rate": 0.145536384096024,
     "test_positive_rate": 0.1424287856071964,
     "train_rows": 2666,

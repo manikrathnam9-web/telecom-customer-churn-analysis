@@ -6,6 +6,7 @@ import logging
 import os
 import sqlite3
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import joblib
@@ -116,18 +117,11 @@ def _load_csv(path: Path) -> pd.DataFrame | None:
     return None
 
 
-def _load_model_and_threshold():
-    model_path = MODELS_DIR / "best_churn_model.joblib"
-    if not model_path.exists():
-        raise HTTPException(status_code=503, detail="Trained model artifact is not available.")
-    try:
-        model = joblib.load(model_path)
-    except Exception as exc:
-        LOGGER.error("Failed to load model: %s", exc)
-        raise HTTPException(status_code=500, detail="Unable to load prediction model.") from exc
-
+@lru_cache(maxsize=1)
+def _load_model_cached(model_path_str: str, meta_path_str: str):
+    model = joblib.load(model_path_str)
     threshold = 0.5
-    meta_path = MODELS_DIR / "model_metadata.json"
+    meta_path = Path(meta_path_str)
     if meta_path.exists():
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -135,6 +129,18 @@ def _load_model_and_threshold():
         except Exception:
             pass
     return model, threshold
+
+
+def _load_model_and_threshold():
+    model_path = MODELS_DIR / "best_churn_model.joblib"
+    if not model_path.exists():
+        raise HTTPException(status_code=503, detail="Trained model artifact is not available.")
+    meta_path = MODELS_DIR / "model_metadata.json"
+    try:
+        return _load_model_cached(str(model_path), str(meta_path))
+    except Exception as exc:
+        LOGGER.error("Failed to load model: %s", exc)
+        raise HTTPException(status_code=500, detail="Unable to load prediction model.") from exc
 
 
 def _percent(value: float) -> float:
@@ -176,12 +182,21 @@ async def index() -> HTMLResponse:
 @app.get("/health")
 @app.get("/api/health")
 async def health() -> dict:
-    model_ready = (MODELS_DIR / "best_churn_model.joblib").exists()
-    return {
+    model_ready = False
+    error_detail = None
+    try:
+        _load_model_and_threshold()
+        model_ready = True
+    except HTTPException as exc:
+        error_detail = exc.detail
+    payload = {
         "status": "ok" if model_ready else "degraded",
         "model_ready": model_ready,
         "version": app.version,
     }
+    if error_detail:
+        payload["detail"] = error_detail
+    return payload
 
 
 @app.get("/api/model")
@@ -225,6 +240,15 @@ async def explainability_info() -> dict:
 async def sql_analytics() -> dict:
     db_path = INTERIM_DATA_DIR / "telecom_churn.sqlite"
     reports_out = []
+    summary_path = REPORTS_DIR / "sql_summary.json"
+    summary_map = {}
+    if summary_path.exists():
+        try:
+            summary_data = json.loads(summary_path.read_text(encoding="utf-8"))
+            summary_map = {item["id"]: item for item in summary_data.get("reports", [])}
+        except Exception:
+            summary_map = {}
+
     for stem, title in SQL_REPORTS:
         csv_path = PROCESSED_DATA_DIR / f"{stem}.csv"
         df = _load_csv(csv_path)
@@ -232,16 +256,47 @@ async def sql_analytics() -> dict:
             query = (SQL_DIR / f"{stem}.sql").read_text(encoding="utf-8")
             with sqlite3.connect(db_path) as conn:
                 df = pd.read_sql_query(query, conn)
-        preview = df.head(5).fillna("").to_dict(orient="records") if df is not None else []
-        reports_out.append(
-            {
-                "id": stem,
-                "title": title,
-                "row_count": int(len(df)) if df is not None else 0,
-                "columns": list(df.columns) if df is not None else [],
-                "preview": preview,
-            }
-        )
+
+        if df is not None:
+            reports_out.append(
+                {
+                    "id": stem,
+                    "title": title,
+                    "row_count": int(len(df)),
+                    "columns": list(df.columns),
+                    "preview": df.head(5).fillna("").to_dict(orient="records"),
+                    "source": "live_db",
+                    "note": "Queried from local SQLite/processed analytics.",
+                }
+            )
+        elif stem in summary_map:
+            item = summary_map[stem]
+            reports_out.append(
+                {
+                    "id": stem,
+                    "title": title,
+                    "row_count": int(item.get("row_count", 0)),
+                    "columns": item.get("columns", []),
+                    "preview": item.get("preview", []),
+                    "source": "pipeline_summary",
+                    "note": item.get(
+                        "note",
+                        "Summary metadata from pipeline run (customer-level rows omitted in public container).",
+                    ),
+                }
+            )
+        else:
+            reports_out.append(
+                {
+                    "id": stem,
+                    "title": title,
+                    "row_count": 0,
+                    "columns": [],
+                    "preview": [],
+                    "source": "unavailable",
+                    "note": "SQLite database not present in ephemeral container.",
+                }
+            )
     return {"reports": reports_out}
 
 
@@ -344,9 +399,15 @@ async def dashboard() -> dict:
             if meta_path.exists():
                 try:
                     meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                    pos_rate = float(meta.get("class_distribution", {}).get("train_positive_rate", 0.0))
-                    churn_rate_lb = round(pos_rate * 100, 2)
-                    churned_lb = int(round(total_lb * pos_rate))
+                    dist = meta.get("class_distribution", {})
+                    if "full_dataset_churned" in dist:
+                        churned_lb = int(dist["full_dataset_churned"])
+                        full_rows = int(dist.get("full_dataset_rows", total_lb)) or total_lb
+                        churn_rate_lb = round((churned_lb / full_rows) * 100, 2)
+                    else:
+                        pos_rate = float(dist.get("train_positive_rate", 0.0))
+                        churn_rate_lb = round(pos_rate * 100, 2)
+                        churned_lb = int(round(total_lb * pos_rate))
                 except Exception:
                     pass
             portfolio_kpis = {

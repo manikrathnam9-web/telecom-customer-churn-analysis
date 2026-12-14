@@ -228,6 +228,9 @@ def train_and_evaluate(df: pd.DataFrame, target: str, random_state: int = 42):
         "y_proba": y_proba,
         "fitted_models": fitted_models,
         "class_distribution": {
+            "full_dataset_rows": int(len(df)),
+            "full_dataset_churned": int(df[target].astype(int).sum()),
+            "full_dataset_churn_rate": float(df[target].astype(int).mean()),
             "train_positive_rate": float(y_train_full.mean()),
             "test_positive_rate": float(y_test.mean()),
             "train_rows": int(len(y_train_full)),

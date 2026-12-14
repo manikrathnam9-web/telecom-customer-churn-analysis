@@ -152,10 +152,12 @@ async function loadSqlAnalytics() {
     (data.reports || []).forEach((rep) => {
       const card = document.createElement('div');
       card.className = 'feature-card';
+      const noteHtml = rep.note ? `<p class="text-muted" style="font-size: 0.8rem; margin: 6px 0 0;">${escapeHtml(rep.note)}</p>` : '';
       card.innerHTML = `
         <strong>${escapeHtml(rep.title)}</strong>
         <p class="text-muted" style="margin: 6px 0;">Rows: ${Number(rep.row_count).toLocaleString()} | Columns: ${rep.columns.length}</p>
         <p style="font-size: 0.85rem; color: #cbd5e1; margin: 0;">${escapeHtml(rep.columns.slice(0, 6).join(', '))}${rep.columns.length > 6 ? '...' : ''}</p>
+        ${noteHtml}
       `;
       container.appendChild(card);
     });

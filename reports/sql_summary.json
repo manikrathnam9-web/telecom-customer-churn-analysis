@@ -1,0 +1,158 @@
+{
+  "reports": [
+    {
+      "id": "01_call_duration_analysis",
+      "title": "Total Call Duration Analysis",
+      "row_count": 3333,
+      "columns": [
+        "customer_id",
+        "state",
+        "area_code",
+        "day_minutes",
+        "day_calls",
+        "evening_minutes",
+        "evening_calls",
+        "night_minutes",
+        "night_calls",
+        "international_minutes",
+        "international_calls",
+        "total_call_minutes",
+        "total_calls",
+        "avg_minutes_per_call",
+        "churn"
+      ],
+      "preview": [],
+      "note": "Summary metadata from pipeline run (customer-level rows omitted in public container)."
+    },
+    {
+      "id": "02_recharge_frequency_analysis",
+      "title": "Customer Value & Revenue Analysis",
+      "row_count": 3333,
+      "columns": [
+        "customer_id",
+        "state",
+        "customer_value_segment",
+        "usage_intensity",
+        "total_charges",
+        "avg_charge_per_minute",
+        "estimated_clv",
+        "offer_type",
+        "retention_cost",
+        "churn"
+      ],
+      "preview": [],
+      "note": "Summary metadata from pipeline run (customer-level rows omitted in public container)."
+    },
+    {
+      "id": "03_complaint_analysis",
+      "title": "Complaint & Service Call Analysis",
+      "row_count": 3333,
+      "columns": [
+        "customer_id",
+        "state",
+        "customer_service_calls",
+        "high_service_calls",
+        "support_call_rate",
+        "feedback_category",
+        "sentiment",
+        "complaint_intensity",
+        "rule_based_churn_risk_level",
+        "churn"
+      ],
+      "preview": [],
+      "note": "Summary metadata from pipeline run (customer-level rows omitted in public container)."
+    },
+    {
+      "id": "04_customer_usage_aggregation",
+      "title": "Customer Usage Aggregation",
+      "row_count": 1609,
+      "columns": [
+        "state",
+        "area_code",
+        "international_plan",
+        "voice_mail_plan",
+        "usage_intensity",
+        "customer_value_segment",
+        "customers",
+        "avg_total_minutes",
+        "avg_total_calls",
+        "avg_total_charges",
+        "avg_service_calls",
+        "churn_rate"
+      ],
+      "preview": [
+        {
+          "state": "TX",
+          "area_code": 415,
+          "international_plan": "No",
+          "voice_mail_plan": "No",
+          "usage_intensity": "high_usage",
+          "customer_value_segment": "high_value",
+          "customers": 4,
+          "avg_total_minutes": 764.83,
+          "avg_total_calls": 301.75,
+          "avg_total_charges": 78.54,
+          "avg_service_calls": 0.25,
+          "churn_rate": 1.0
+        },
+        {
+          "state": "AR",
+          "area_code": 415,
+          "international_plan": "No",
+          "voice_mail_plan": "No",
+          "usage_intensity": "high_usage",
+          "customer_value_segment": "high_value",
+          "customers": 3,
+          "avg_total_minutes": 757.57,
+          "avg_total_calls": 338.0,
+          "avg_total_charges": 79.38,
+          "avg_service_calls": 2.67,
+          "churn_rate": 1.0
+        },
+        {
+          "state": "SC",
+          "area_code": 510,
+          "international_plan": "No",
+          "voice_mail_plan": "No",
+          "usage_intensity": "high_usage",
+          "customer_value_segment": "high_value",
+          "customers": 3,
+          "avg_total_minutes": 737.17,
+          "avg_total_calls": 337.33,
+          "avg_total_charges": 78.89,
+          "avg_service_calls": 1.67,
+          "churn_rate": 1.0
+        },
+        {
+          "state": "CO",
+          "area_code": 408,
+          "international_plan": "No",
+          "voice_mail_plan": "No",
+          "usage_intensity": "high_usage",
+          "customer_value_segment": "high_value",
+          "customers": 2,
+          "avg_total_minutes": 706.25,
+          "avg_total_calls": 311.5,
+          "avg_total_charges": 76.94,
+          "avg_service_calls": 2.0,
+          "churn_rate": 1.0
+        },
+        {
+          "state": "GA",
+          "area_code": 415,
+          "international_plan": "No",
+          "voice_mail_plan": "No",
+          "usage_intensity": "high_usage",
+          "customer_value_segment": "high_value",
+          "customers": 2,
+          "avg_total_minutes": 705.95,
+          "avg_total_calls": 308.0,
+          "avg_total_charges": 74.44,
+          "avg_service_calls": 0.5,
+          "churn_rate": 1.0
+        }
+      ],
+      "note": "Aggregated usage summary (no customer IDs)."
+    }
+  ]
+}

@@ -32,6 +32,15 @@ def test_dashboard_and_analytics_endpoints():
         res = client.get(path)
         assert res.status_code == 200, f"{path} failed: {res.text}"
 
+    dash = client.get("/api/dashboard").json()
+    assert dash["portfolio_kpis"]["total_customers"] == 3333
+    assert dash["portfolio_kpis"]["churned_customers"] == 483
+    assert dash["portfolio_kpis"]["churn_rate"] == 14.49
+
+    sql_res = client.get("/api/sql-analytics").json()
+    assert len(sql_res["reports"]) == 4
+    assert all(r["row_count"] > 0 and len(r["columns"]) > 0 for r in sql_res["reports"])
+
 
 def test_analyze_external_schema_and_request_isolation():
     sample_path = PROJECT_ROOT / "data" / "raw" / "external" / "test.csv"
