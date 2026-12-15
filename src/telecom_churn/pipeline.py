@@ -24,7 +24,7 @@ from telecom_churn.features import build_modeling_table
 from telecom_churn.modeling import save_model_metadata, train_and_evaluate
 from telecom_churn.reporting import write_reports
 from telecom_churn.segmentation import score_and_segment
-from telecom_churn.sql_analytics import load_tables_to_sqlite, run_sql_scripts
+from telecom_churn.sql_analytics import load_tables_to_sqlite, run_sql_scripts, write_sql_summary
 from telecom_churn.visualization import save_eda_charts
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
@@ -46,6 +46,7 @@ def run_pipeline(project_root: Path | None = None) -> dict[str, object]:
     sql_outputs = run_sql_scripts(database_path, SQL_DIR)
     for name, frame in sql_outputs.items():
         frame.to_csv(PROCESSED_DATA_DIR / f"{name}.csv", index=False)
+    write_sql_summary(sql_outputs, REPORTS_DIR / "sql_summary.json")
 
     model_df = build_modeling_table(tables)
     model_df.to_csv(PROCESSED_DATA_DIR / "modeling_table.csv", index=False)

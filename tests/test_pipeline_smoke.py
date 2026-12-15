@@ -90,3 +90,37 @@ def test_sql_analytics_matches_pandas(tmp_path):
     pandas_total = round(float(tables["full_customers"]["total_minutes"].sum()), 2)
     sql_total = round(float(sql_outputs["01_call_duration_analysis"]["total_call_minutes"].sum()), 2)
     assert abs(pandas_total - sql_total) < 5.0
+
+
+def test_sql_summary_previews_privacy_and_aggregation():
+    import json
+    from telecom_churn.config import PROCESSED_DATA_DIR, REPORTS_DIR
+    from telecom_churn.sql_analytics import build_sql_summary_payload
+
+    summary_path = REPORTS_DIR / "sql_summary.json"
+    assert summary_path.exists()
+    payload = json.loads(summary_path.read_text(encoding="utf-8"))
+    reports = {r["id"]: r for r in payload["reports"]}
+
+    for stem in [
+        "01_call_duration_analysis",
+        "02_recharge_frequency_analysis",
+        "03_complaint_analysis",
+        "04_customer_usage_aggregation",
+    ]:
+        assert stem in reports
+        rep = reports[stem]
+        assert len(rep["preview"]) > 0
+        assert len(rep["preview"]) <= 5
+        for row in rep["preview"]:
+            assert "customer_id" not in row
+            assert "feedback_text" not in row
+            assert int(row["customers"]) > 0
+            assert 0.0 <= float(row["churn_rate"]) <= 1.0
+
+    # Verify missing optional column handling safely
+    partial_df = pd.DataFrame({"state": ["NY", "CA"], "day_minutes": [120.0, 200.0]})
+    partial_payload = build_sql_summary_payload({"01_call_duration_analysis": partial_df})
+    r1 = partial_payload["reports"][0]
+    assert len(r1["preview"]) == 2
+    assert r1["preview"][0]["churn_rate"] == 0.0

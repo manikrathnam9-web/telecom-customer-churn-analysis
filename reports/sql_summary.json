@@ -21,8 +21,49 @@
         "avg_minutes_per_call",
         "churn"
       ],
-      "preview": [],
-      "note": "Summary metadata from pipeline run (customer-level rows omitted in public container)."
+      "preview": [
+        {
+          "state": "WV",
+          "customers": 106,
+          "avg_day_minutes": 173.95,
+          "avg_total_call_minutes": 573.49,
+          "avg_minutes_per_call": 1.897,
+          "churn_rate": 0.0943
+        },
+        {
+          "state": "MN",
+          "customers": 84,
+          "avg_day_minutes": 183.35,
+          "avg_total_call_minutes": 602.82,
+          "avg_minutes_per_call": 1.987,
+          "churn_rate": 0.1786
+        },
+        {
+          "state": "NY",
+          "customers": 83,
+          "avg_day_minutes": 175.11,
+          "avg_total_call_minutes": 585.36,
+          "avg_minutes_per_call": 1.959,
+          "churn_rate": 0.1807
+        },
+        {
+          "state": "AL",
+          "customers": 80,
+          "avg_day_minutes": 186.01,
+          "avg_total_call_minutes": 579.05,
+          "avg_minutes_per_call": 1.95,
+          "churn_rate": 0.1
+        },
+        {
+          "state": "OH",
+          "customers": 78,
+          "avg_day_minutes": 183.27,
+          "avg_total_call_minutes": 604.5,
+          "avg_minutes_per_call": 1.977,
+          "churn_rate": 0.1282
+        }
+      ],
+      "note": "Privacy-safe aggregated preview grouped by state (no customer IDs)."
     },
     {
       "id": "02_recharge_frequency_analysis",
@@ -40,8 +81,54 @@
         "retention_cost",
         "churn"
       ],
-      "preview": [],
-      "note": "Summary metadata from pipeline run (customer-level rows omitted in public container)."
+      "preview": [
+        {
+          "customer_value_segment": "high_value",
+          "usage_intensity": "high_usage",
+          "customers": 896,
+          "avg_total_charges": 71.86,
+          "avg_estimated_clv": 1293.53,
+          "avg_retention_cost": 3.18,
+          "churn_rate": 0.2734
+        },
+        {
+          "customer_value_segment": "low_value",
+          "usage_intensity": "low_usage",
+          "customers": 867,
+          "avg_total_charges": 46.8,
+          "avg_estimated_clv": 280.79,
+          "avg_retention_cost": 1.76,
+          "churn_rate": 0.1292
+        },
+        {
+          "customer_value_segment": "medium_value",
+          "usage_intensity": "medium_usage",
+          "customers": 648,
+          "avg_total_charges": 59.28,
+          "avg_estimated_clv": 711.39,
+          "avg_retention_cost": 1.96,
+          "churn_rate": 0.0772
+        },
+        {
+          "customer_value_segment": "medium_value",
+          "usage_intensity": "high_usage",
+          "customers": 231,
+          "avg_total_charges": 61.01,
+          "avg_estimated_clv": 732.13,
+          "avg_retention_cost": 1.71,
+          "churn_rate": 0.0476
+        },
+        {
+          "customer_value_segment": "low_value",
+          "usage_intensity": "medium_usage",
+          "customers": 227,
+          "avg_total_charges": 52.12,
+          "avg_estimated_clv": 312.72,
+          "avg_retention_cost": 1.39,
+          "churn_rate": 0.1454
+        }
+      ],
+      "note": "Privacy-safe aggregated preview grouped by value segment and usage intensity (no customer IDs)."
     },
     {
       "id": "03_complaint_analysis",
@@ -59,8 +146,49 @@
         "rule_based_churn_risk_level",
         "churn"
       ],
-      "preview": [],
-      "note": "Summary metadata from pipeline run (customer-level rows omitted in public container)."
+      "preview": [
+        {
+          "high_service_calls": 0,
+          "feedback_category": "service_quality",
+          "customers": 1900,
+          "avg_service_calls": 1.32,
+          "avg_complaint_intensity": 1.0,
+          "churn_rate": 0.0
+        },
+        {
+          "high_service_calls": 0,
+          "feedback_category": "pricing",
+          "customers": 964,
+          "avg_service_calls": 1.28,
+          "avg_complaint_intensity": 3.11,
+          "churn_rate": 0.1483
+        },
+        {
+          "high_service_calls": 0,
+          "feedback_category": "churn_intent",
+          "customers": 202,
+          "avg_service_calls": 1.2,
+          "avg_complaint_intensity": 5.0,
+          "churn_rate": 1.0
+        },
+        {
+          "high_service_calls": 1,
+          "feedback_category": "customer_support",
+          "customers": 160,
+          "avg_service_calls": 4.59,
+          "avg_complaint_intensity": 5.0,
+          "churn_rate": 0.3938
+        },
+        {
+          "high_service_calls": 1,
+          "feedback_category": "churn_intent",
+          "customers": 64,
+          "avg_service_calls": 4.61,
+          "avg_complaint_intensity": 5.0,
+          "churn_rate": 1.0
+        }
+      ],
+      "note": "Privacy-safe aggregated preview grouped by high service calls and feedback category (no customer IDs)."
     },
     {
       "id": "04_customer_usage_aggregation",
