@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent
@@ -161,6 +161,18 @@ def _clean_csv_content(content_bytes: bytes) -> bytes:
             start_idx = i
             break
     return "\n".join(lines[start_idx:]).encode("utf-8")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> Response:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<rect width="64" height="64" rx="14" fill="#7c3aed"/>'
+        '<path d="M16 42L26 30L36 36L48 20" stroke="#ffffff" stroke-width="6" '
+        'fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        "</svg>"
+    )
+    return Response(content=svg, media_type="image/svg+xml")
 
 
 @app.get("/static/styles.css")
